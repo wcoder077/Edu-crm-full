@@ -1,0 +1,25 @@
+# Linter configuration tuned for Django.
+line-length = 100
+target-version = "py312"
+extend-exclude = ["migrations", ".venv", "venv"]
+
+[lint]
+select = [
+    "E",   # pycodestyle errors
+    "F",   # pyflakes — undefined names, unused imports
+    "I",   # import ordering
+    "UP",  # pyupgrade
+    "B",   # bugbear — likely bugs
+    "C4",  # comprehension simplifications
+    "DJ",  # Django-specific checks
+]
+ignore = [
+    "E501",  # line length: the formatter owns this
+]
+
+[lint.isort]
+known-first-party = ["apps", "config", "tests"]
+
+[lint.per-file-ignores]
+# Settings modules deliberately use `from .base import *`.
+"config/settings/*.py" = ["F403", "F405"]

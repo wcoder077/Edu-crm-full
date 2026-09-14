@@ -1,0 +1,11 @@
+# Normalise line endings: LF in the repository, whatever the OS uses locally.
+# Without this, a Windows checkout turns every file into a diff for anyone
+# on Linux — and the CI server is always on Linux.
+* text=auto eol=lf
+
+# Binary files must never be line-ending converted.
+*.png binary
+*.jpg binary
+*.ico binary
+*.pdf binary
+*.xlsx binary
