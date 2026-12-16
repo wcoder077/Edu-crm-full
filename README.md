@@ -1,171 +1,178 @@
-# Edu CRM — backend
+# Edu CRM (backend)
 
-O'quv markazi boshqaruv tizimi. Django 5.2 LTS + DRF + PostgreSQL, JWT auth.
-Frontend alohida loyiha (React + Vite), bu repo faqat API beradi.
+A REST API for managing a learning center: students, groups, lessons, attendance and payments.
 
-## Struktura
+**Live demo:** TODO: add a link
 
+**Screenshot:** TODO: add a screenshot of the Swagger page or the admin panel
+
+## The problem it solves
+
+A learning center must know who studies in each group, who came to the lesson and who has not paid. This API keeps all of it in one place, and each person sees only their own part: admin, teacher or student.
+
+This repository has only the backend. There is no frontend yet.
+
+## Features
+
+- **Accounts:** login with a phone number, JWT tokens with rotation, password change and password reset with a 6-digit code.
+- **Three roles:** admin, teacher and student. Teachers see their own groups. Students see their own data.
+- **Courses and groups:** course catalog, group schedule and student enrollment.
+- **Lessons and attendance:** lessons can be created from the group schedule with one command.
+- **Payments:** monthly invoices, payments and a list of debtors.
+- **Applications:** a public form endpoint for new students.
+- **Dashboard:** a different one for each role.
+- **Telegram bot:** sends password reset codes. It links an account by the phone number that Telegram shares.
+- **API docs:** Swagger page made from the code.
+- **Request limits:** for login, password reset and the public form.
+
+## Tech stack
+
+- Python 3.12+
+- Django 5.2, Django REST Framework
+- PostgreSQL
+- JWT (`djangorestframework-simplejwt`)
+- drf-spectacular (Swagger)
+- aiogram 3 (Telegram bot)
+- pytest
+
+## How to run
+
+### 1. Create the database
+
+In `psql`:
+
+```sql
+CREATE USER edu_crm WITH PASSWORD 'your_password' CREATEDB;
+CREATE DATABASE edu_crm OWNER edu_crm;
 ```
-edu-crm/
-├── manage.py
-├── pytest.ini
-├── .env.example
-├── requirements/{base,dev,prod}.txt
-├── config/
-│   ├── settings/{base,dev,prod,test}.py
-│   ├── urls.py · api_urls.py · wsgi.py · asgi.py
-├── apps/
-│   ├── common/       # TimeStampedModel, permissions, mixins, dashboard
-│   ├── users/        # custom User (telefon bilan login), JWT, parol tiklash
-│   ├── courses/      # kurs katalogi
-│   ├── groups/       # guruh + jadval + yozilish
-│   ├── attendance/   # dars + davomat
-│   ├── payments/     # hisob + to'lov
-│   └── applications/ # saytdan kelgan arizalar
-└── tests/            # 83 ta test
-```
 
-## Ishga tushirish
+`CREATEDB` is needed for the tests, because they create a separate test database.
 
-Python 3.12+ (3.14 ham bo'ladi — Django 5.2.8+ uni qo'llab-quvvatlaydi).
+### 2. Install and start
 
 ```bash
-cd ~/OneDrive/Desktop/edu-crm
-py -m venv ~/venvs/edu-crm
-source ~/venvs/edu-crm/Scripts/activate      # Git Bash
+git clone https://github.com/wcoder077/Edu-crm-full.git
+cd Edu-crm-full
+python -m venv .venv
+source .venv/bin/activate      # Windows: .\.venv\Scripts\Activate.ps1
 pip install -r requirements/dev.txt
+cp .env.example .env           # Windows: Copy-Item .env.example .env
+```
 
-cp .env.example .env                          # keyin .env ni to'ldiring
+Write `SECRET_KEY` and `DATABASE_URL` in `.env`, then:
+
+```bash
 python manage.py migrate
-python manage.py seed                         # demo ma'lumot
+python manage.py seed          # demo data, works only in development
 python manage.py runserver
 ```
 
-`SECRET_KEY` uchun: `python -c "import secrets; print(secrets.token_urlsafe(50))"`
+| Address | What it is |
+| --- | --- |
+| `/api/v1/docs/` | Swagger page, try the API here |
+| `/api/v1/schema/` | OpenAPI file |
+| `/admin/` | Admin panel |
+| `/api/v1/health/` | Health check |
 
-PostgreSQL:
-```sql
-CREATE DATABASE edu_crm;
-CREATE USER edu_crm WITH PASSWORD 'password';
-GRANT ALL PRIVILEGES ON DATABASE edu_crm TO edu_crm;
+### 3. Run the tests
+
+```bash
+pytest
+pytest --cov=apps
 ```
 
-| Manzil | Nima |
-|---|---|
-| `/api/v1/docs/` | Swagger UI — endpointlarni shu yerdan sinab ko'ring |
-| `/api/v1/schema/` | OpenAPI YAML (frontend uchun tip generatsiyasi) |
-| `/admin/` | Admin panel |
-| `/api/v1/health/` | Liveness probe |
+## Environment variables
+
+| Name | Required | What it is |
+| --- | --- | --- |
+| `SECRET_KEY` | Yes | Django secret key |
+| `DATABASE_URL` | Yes | PostgreSQL address |
+| `NOTIFICATION_BACKEND` | No | Where password reset codes go. Default: the terminal (do not use this in production) |
+| `TELEGRAM_BOT_TOKEN` | For the bot | Token from BotFather |
+| `ALLOWED_HOSTS` | Production | Allowed host names |
+| `CORS_ALLOWED_ORIGINS` | Production | Frontend addresses |
+| `CSRF_TRUSTED_ORIGINS` | Production | Trusted addresses for forms |
+
+**Production:** set `DJANGO_SETTINGS_MODULE=config.settings.prod`. Without it, the project uses the development settings with `DEBUG=True`.
+
+## Commands
+
+```bash
+python manage.py seed --flush                       # delete old data and add new demo data
+python manage.py generate_lessons --to 2026-12-31   # create lessons from the schedule
+python manage.py generate_invoices --period 2026-10 # create monthly invoices
+python manage.py runbot                             # start the Telegram bot
+```
+
+You can run `generate_lessons` and `generate_invoices` again. They do not create duplicates.
+
+For the Telegram bot, set `TELEGRAM_BOT_TOKEN` and `NOTIFICATION_BACKEND=apps.users.notifications.TelegramBackend` in `.env`.
 
 ## API
 
-Barcha yo'llar `/api/v1/` bilan boshlanadi.
+All paths start with `/api/v1/`.
 
-### Auth
+### Login and account
 
-| Metod | Yo'l | Kirish | Izoh |
-|---|---|---|---|
-| POST | `auth/login/` | ochiq | `phone` + `password` → `access`, `refresh`, `user` |
-| POST | `auth/refresh/` | ochiq | refresh rotatsiya + blacklist |
-| POST | `auth/logout/` | kirgan | refresh tokenni blacklist qiladi |
-| GET PATCH | `auth/me/` | kirgan | o'z profili (`role` o'zgarmaydi) |
-| POST | `auth/change-password/` | kirgan | eski parol talab qilinadi |
-| POST | `auth/password-reset/` | ochiq | SMS kod, doim `202` |
-| POST | `auth/password-reset/confirm/` | ochiq | kod + yangi parol |
+| Method | Path | Who | What it does |
+| --- | --- | --- | --- |
+| POST | `auth/login/` | Everybody | Returns `access`, `refresh` and `user` |
+| POST | `auth/refresh/` | Everybody | Gives new tokens |
+| POST | `auth/logout/` | Logged in | Blocks the refresh token |
+| GET, PATCH | `auth/me/` | Logged in | Own profile |
+| POST | `auth/change-password/` | Logged in | Needs the old password |
+| POST | `auth/password-reset/` | Everybody | Sends a code, always returns `202` |
+| POST | `auth/password-reset/confirm/` | Everybody | Code and new password |
 
-### Resurslar
+### Data
 
-| Yo'l | Admin | O'qituvchi | O'quvchi |
-|---|---|---|---|
-| `users/` | to'liq | — | — |
-| `courses/` | to'liq | o'qish | o'qish |
-| `groups/` | to'liq | o'z guruhlari (o'qish) | o'zi o'qiydiganlari (o'qish) |
-| `enrollments/` | to'liq | o'z guruhlariniki (o'qish) | o'ziniki (o'qish) |
-| `lessons/` | to'liq | o'z guruhlari (to'liq) | o'qish |
-| `lessons/{id}/attendance/` | to'liq | o'z darslari | faqat o'z qatorini o'qish |
-| `attendance/` | to'liq | o'z guruhlari (to'liq) | faqat o'ziniki (o'qish) |
-| `invoices/` | to'liq | — | o'ziniki (o'qish) |
-| `invoices/debtors/` | to'liq | — | o'ziniki |
-| `payments/` | to'liq (o'chirish yo'q) | — | o'ziniki (o'qish) |
-| `applications/` | to'liq | — | — |
-| `applications/` (POST) | anonim ham | — | — |
-| `dashboard/` | admin ko'rinishi | o'qituvchi ko'rinishi | o'quvchi ko'rinishi |
+| Path | Admin | Teacher | Student |
+| --- | --- | --- | --- |
+| `users/` | Full | No | No |
+| `courses/` | Full | Read | Read |
+| `groups/` | Full | Read own | Read own |
+| `enrollments/` | Full | Read own groups | Read own |
+| `lessons/` | Full | Full for own groups | Read |
+| `lessons/{id}/attendance/` | Full | Own lessons | Read own |
+| `attendance/` | Full | Full for own groups | Read own |
+| `invoices/` | Full | No | Read own |
+| `invoices/debtors/` | Full | No | Own |
+| `payments/` | Full, but no delete | No | Read own |
+| `applications/` | Full | No | No |
+| `dashboard/` | Admin view | Teacher view | Student view |
 
-"—" = bo'sh queryset yoki `403`. Begona obyektga so'rov `404` qaytaradi, `403` emas.
+Everybody can send a `POST` to `applications/` without login.
 
-Filtrlash: `?search=`, `?ordering=`, va har bir resursda `filterset_fields`
-(masalan `groups/?course=1&status=active`). Sahifalash: `?page=2&page_size=50`,
-maksimal 100.
+Lists support `?search=`, `?ordering=`, filters (for example `groups/?course=1&status=active`) and pages (`?page=2&page_size=50`, maximum 100).
 
-## Buyruqlar
+## Main rules in the code
 
-```bash
-python manage.py seed [--flush]                      # demo ma'lumot (faqat DEBUG=True)
-python manage.py generate_lessons --to 2026-12-31    # jadvaldan darslar yasaydi
-python manage.py generate_invoices [--period 2026-10]# oylik hisoblar
-python manage.py runbot                              # Telegram bot (long polling)
+1. **Prices are copied, not linked.** If a course price changes, old invoices stay the same.
+2. **A debt is a saved invoice.** It is not calculated again each time.
+3. **Data is filtered by role in the database query.** Another person's object returns `404`, not `403`.
+4. **Payments cannot be deleted** through the API.
+5. **No public registration.** A new person can only send an application.
+
+## Project structure
+
+```text
+config/            Settings (base, dev, prod, test) and URLs
+apps/
+  common/          Shared models, permissions, dashboard, seed command
+  users/           User model, login, password reset, Telegram bot
+  courses/         Course catalog
+  groups/          Groups, schedule, enrollment
+  attendance/      Lessons and attendance
+  payments/        Invoices and payments
+  applications/    Applications from new students
+tests/             pytest tests
+requirements/      Packages for base, dev and prod
 ```
 
-Ikkalasi ham **idempotent** — qayta ishga tushirsangiz dublikat yaratmaydi.
-`generate_invoices` ni har oyning 1-sanasida Task Scheduler orqali ishga tushiring.
+## Status and roadmap
 
-## Telegram bot
+The backend is complete: models, login, API, admin panel and demo data.
 
-Parolni tiklash kodi va barcha eslatmalar Telegram orqali boradi — SMS
-provayder, yuridik shaxs va xarajat kerak emas.
-
-1. [@BotFather](https://t.me/BotFather) dan token oling
-2. `.env` ga yozing:
-   ```
-   TELEGRAM_BOT_TOKEN=123456:AA...
-   NOTIFICATION_BACKEND=apps.users.notifications.TelegramBackend
-   ```
-3. `python manage.py runbot` — alohida terminalda, `runserver` bilan yonma-yon
-
-**Bog'lanish oqimi.** Foydalanuvchi botga `/start` yozadi → bot tugma orqali
-telefon raqamini so'raydi → Telegram raqamni **o'zi tasdiqlaydi** → backend uni
-bazadagi hisobga bog'laydi. Raqam qo'lda yozilmaydi, shuning uchun birovning
-raqamini da'vo qilib bo'lmaydi.
-
-**Xavfsizlik.** Bot `contact.user_id == from_user.id` ni tekshiradi — Telegram
-boshqa odamning kontakt kartasini yuborishga ruxsat beradi, bu tekshiruvsiz
-begona akkauntni egallash mumkin bo'lardi. Noma'lum raqamga javob ma'lum
-raqamnikiga bir xil.
-
-Kanal almashtiriladigan: SMS provayder paydo bo'lsa, `BaseNotificationBackend`
-dan bitta klass yozib `NOTIFICATION_BACKEND` ni o'zgartirasiz — chaqiruv
-joylari o'zgarmaydi.
-
-## Testlar
-
-```bash
-pytest                 # 83 ta test, ~1 soniya
-pytest --cov=apps      # qamrov bilan
-```
-
-`config/settings/test.py` MD5 hasher ishlatadi — faqat testlar uchun,
-server hech qachon bu modulni yuklamaydi.
-
-## Loyihaning asosiy qoidalari
-
-1. **Narx muzlatiladi.** `Course.default_monthly_fee` → `StudyGroup.monthly_fee`
-   → `Enrollment.monthly_fee` → `Invoice.amount`. Har bosqichda nusxalanadi.
-   Katalog narxini ko'tarish eski qarzlarni o'zgartirmaydi.
-2. **Qarz — yozib qo'yilgan fakt.** `Invoice` jadvali bor, "o'tgan oylar ×
-   to'lov" degan hisob yo'q.
-3. **Queryset — birinchi himoya.** Rolga ko'ra filtrlash `get_queryset()` da;
-   permission klasslari ikkinchi qatlam.
-4. **Pul yozuvlari o'chirilmaydi.** `PROTECT` + `DELETE` yo'q.
-5. **Ochiq ro'yxatdan o'tish yo'q.** Tashqaridan yagona yo'l — `Application`.
-6. **Xabar kanali almashtiriladigan.** `NOTIFICATION_BACKEND` — bitta sozlama,
-   chaqiruv joylari hech qachon o'zgarmaydi.
-
-## Holat
-
-- [x] 1-bosqich — loyiha strukturasi va settings
-- [x] 2-bosqich — models.py
-- [x] 3-bosqich — auth (custom user, JWT, permissions)
-- [x] 4-bosqich — serializers va views
-- [x] 5-bosqich — URL'lar, endpoint ro'yxati, OpenAPI
-- [x] 6-bosqich — admin panel va seed
-- [ ] Frontend — React + Vite (Stitch dizayni tayyor)
+- [ ] Frontend with React and Vite
+- [ ] Payment and lesson reminders in Telegram
+- [ ] Add a screenshot and a live demo
