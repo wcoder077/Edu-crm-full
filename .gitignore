@@ -4,6 +4,12 @@ __pycache__/
 .venv/
 venv/
 
+# Tests and tools
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
 # Django
 *.log
 db.sqlite3
